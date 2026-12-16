@@ -1,0 +1,7 @@
+.DS_Store
+Thumbs.db
+*.tmp
+*~
+.vscode/
+.idea/
+v0.1-2026-11-24/
