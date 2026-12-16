@@ -6,7 +6,9 @@
 
 ## 1. 当前结论
 
-当前代码已建立 ROS 音频流控制、设备与缓冲配置、异步采集处理链，并接入 WebRTC AEC、NS 和 VAD。历史测试记录覆盖数字回环、板端采集和一定时长的稳定性验证。
+当前交付基线调整为 **Ubuntu 24.04 系统 WebRTC 0.3.1**。默认构建使用系统 `libwebrtc-audio-processing-dev`，语音示例默认运行 `ns → vad`，不下载或编译 WebRTC 1.3。
+
+ROS 音频流控制、设备与缓冲配置、异步采集处理链、NS 和 VAD 已有实现。AEC 仍是需求，但默认系统库路径尚未接入旧版 AEC；已有 AEC3 代码保留为显式选择的实验路径，不计入本轮默认交付能力。历史 AEC3 测试数据不能用来证明系统库交付版本的效果。
 
 目前尚不能把整个工作区视为可直接配套交付的版本：**服务实现与接口仓库的消息定义没有完全对齐**。此外，真实声学回声效果、完整状态反馈和更长时间稳定性仍需补齐。
 
@@ -16,7 +18,7 @@
 - **历史测试通过**：来自已有测试报告，只适用于报告对应的版本、设备和场景。
 - **待完成／待验证**：接口仅有定义、尚未接通，或缺少相应验收证据。
 
-本次仅核对文件并整理文档，没有重新执行构建、单元测试或板端测试。
+本轮修改了构建默认值、依赖和启动配置，并核对文档与配置；代码基于服务提交 `e247591` 的本地改动。Linux/ROS 编译、C++ 单元测试和系统库板端回归仍待执行，本机未安装 Linux/ROS 构建环境。
 
 ## 2. 需求范围
 
@@ -36,7 +38,7 @@
 
 在流式录音链路内提供可配置的处理阶段：
 
-- AEC：使用播放参考信号消除回声。
+- AEC：使用播放参考信号消除回声。需求保留，系统库交付版本待接入与验收，不承诺边播边说或语音打断效果。
 - NS：抑制背景噪声。
 - VAD：输出语音活动判断，供上层语音应用使用。
 
@@ -55,7 +57,8 @@
 | 动态配置 | 更新参数后修改后续创建流的默认配置 | 已有流保持原配置，不支持原位热切换 |
 | PCM 发布 | `pub_pcm=true` 时按请求的 `topic_name` 发布 | 代码已实现；应显式指定 topic |
 | 采集时间戳 | 内部单调时钟时间映射到 ROS 时钟 | 已有实现，但当前写入的是 overlay 的 `timestamp` 字段 |
-| AEC／NS／VAD | `capture_processors` 指定处理链及阶段参数 | 代码已实现；主要作用于流式采集 |
+| NS／VAD | 系统 0.3.1，`capture_processors` 指定处理链及阶段参数 | 默认交付路径；主要作用于流式采集 |
+| AEC | 系统旧版 AEC 尚未适配；已有 AEC3 属于可选 1.x 路径 | 需求保留，未纳入本轮默认交付 |
 | VAD 输出 | `<topic_name>_vad` 发布 `std_msgs/Bool` | 专用 `AudioVadState` 定义尚未接入服务 |
 | 失败与降级 | 内部 Result、阶段健康状态、bypass、统计日志 | 内部能力已有；ROS 结构化反馈不完整 |
 | 结构化服务错误 | 接口新增 `error_code/error_message` | 当前服务未填充这些字段 |
@@ -75,8 +78,8 @@ AudioManager（流生命周期、默认配置）
   ▼
 qrb_audio_common_lib
   ├─ 采集后端 → PulseAudio API → PipeWire Pulse → 麦克风
-  ├─ 有界队列 → 每流 worker → 分帧 → AEC → NS → VAD → 重新组块
-  └─ AEC 参考后端 ← 扬声器 sink 的 monitor source
+  ├─ 有界队列 → 每流 worker → 分帧 → NS → VAD → 重新组块
+  └─ 实验性 AEC3 路径（默认不构建）← 扬声器 sink 的 monitor source
   │
   ▼
 PCM topic + VAD Bool topic + 日志
@@ -91,18 +94,19 @@ PCM topic + VAD Bool topic + 日志
 | 采集处理后端 | 排队、worker、参考流、停止时统计 | `qrb_audio_common_lib/src/core/processing_capture_backend.cpp` |
 | 算法处理链 | 阶段执行、健康状态、失败与降级统计 | `qrb_audio_common_lib/src/core/processing_pipeline.cpp` |
 | 算法工厂 | 处理器创建、参数解析、顺序校验、APM 合并 | `qrb_audio_common_lib/src/core/processor_factory.cpp` |
-| WebRTC 实现 | AEC3、NS、VAD 适配 | `qrb_audio_common_lib/src/core/webrtc1_processors.cpp` |
+| WebRTC 默认实现 | 系统 0.3.1 NS、VAD 适配 | `qrb_audio_common_lib/src/core/webrtc_processors.cpp` |
+| WebRTC 实验实现 | 可选 1.x AEC3、NS、VAD 适配 | `qrb_audio_common_lib/src/core/webrtc1_processors.cpp` |
 | 接口包 | ROS 消息和服务类型 | `qrb_ros_interfaces/qrb_ros_audio_service_msgs` |
 
 表中前三个包位于 `qrb_ros_audio_service/` 仓库内。
 
 ### 4.2 处理链与运行约束
 
-- 推荐顺序为 `aec → ns → vad`；代码会拒绝 AEC 位于 NS 或 VAD 之后的配置。
+- 默认顺序为 `ns → vad`；显式启用 1.x 时支持 `aec → ns → vad`，代码会拒绝 AEC 位于 NS 或 VAD 之后的配置。
 - WebRTC 1.x 下，相邻的 AEC 与 NS 会合并到同一个 APM 实例。
 - WebRTC 算法以 10 ms 块处理；对外 PCM 消息的 fragment 长度可以不同，内部负责分帧和重新组块。
 - 算法路径支持 16 bit PCM，采样率为 8／16／32／48 kHz，声道数为 1 或 2；不要将此理解为所有后端均支持所有格式。
-- AEC 依赖 WebRTC audio processing 1.x；0.3.1 路径支持 NS／VAD，不提供当前 AEC3 能力。
+- 默认依赖 Ubuntu 24.04 提供的 0.3.1，支持 NS／VAD。默认构建请求 `aec` 会被拒绝，不会静默关闭后继续运行。现有 AEC3 依赖 1.x，保留为实验选项。
 - 处理在独立 worker 上执行。有界队列满时会丢块并记录内部标记，不提供无限积压保证。
 - AEC 缺少参考时可直通，参考恢复后恢复处理；其他阶段有失败计数和降级机制。阶段 bypass 不应一概理解为整条链输出完全未经处理的 PCM。
 - “可插拔”目前通过统一 C++ 接口和工厂实现，不能据此声称支持运行时加载任意外部插件。
@@ -117,20 +121,24 @@ PCM topic + VAD Bool topic + 日志
 | `playback_device` | 空字符串 | 默认输出设备 |
 | `capture_fragment_duration_ms` | `0` | 使用库默认 80 ms；语音示例设为 20 ms |
 | `playback_buffer_duration_ms` | `0` | 使用库默认 300 ms |
-| `capture_processors` | 空数组 | 默认不处理；语音示例为 `aec,ns,vad` |
+| `capture_processors` | 空数组 | 默认不处理；语音示例为 `ns,vad` |
 | `ns_level` | `moderate` | `low/moderate/high/very_high` |
 | `vad_likelihood` | `very_low` | 值越高越容易判为语音，误报也可能增加 |
 | `vad_hangover_ms` | `300` | 最后一个语音块之后保持语音状态的时长 |
 | `vad_topic_suffix` | `_vad` | VAD topic 后缀 |
-| `aec_reference_device` | `@DEFAULT_MONITOR@` | 应对应实际驱动扬声器的 sink monitor |
+| `aec_reference_device` | `@DEFAULT_MONITOR@` | 默认 NS/VAD 不使用；仅在启用实验性 AEC3 时使用 |
 
 采样率、声道数、位宽通过每次创建请求的 `audio_info` 指定；语音示例客户端默认使用 16 kHz、单声道、16 bit。不要把示例客户端默认值视为所有服务调用自动获得的默认值。
 
 ### 5.2 运行示例
 
-以下为仓库现有示例，需先使用相互匹配的消息定义构建服务与客户端，并具备相应 WebRTC 依赖：
+以下示例使用系统库，需先使用相互匹配的消息定义构建服务与客户端：
 
 ```bash
+sudo apt install libwebrtc-audio-processing-dev
+# 复用旧构建目录时显式覆盖此前 auto/v1 的 CMake 缓存
+colcon build --cmake-args -DQRB_AUDIO_WEBRTC_IMPL=legacy
+
 # 服务与客户端同时启动，16 kHz 单声道，运行 30 秒
 ros2 launch qrb_ros_audio_service voice_frontend.launch.py \
   start_client:=true sample_rate:=16000 client_duration:=30
@@ -146,11 +154,19 @@ ros2 launch qrb_ros_audio_service voice_frontend.launch.py \
 
 服务节点名为 `/audio_service`，服务名为 `/audio_server`。客户端的控制流程为 `create → start → 消费 PCM/VAD → stop → release`。
 
+### 5.3 系统库交付约束
+
+- `qrb_audio_common_lib` 的默认选择为 `legacy`，package.xml 声明系统开发包依赖，不再依赖 vendor 包。
+- vendor 目录带 `COLCON_IGNORE`，默认不参与 colcon/rosdep 包发现；其源码构建开关也默认关闭。本轮默认路径无需 meson、ninja 或 abseil。
+- 系统开发包缺失时，默认 CMake 配置失败，避免生成没有 NS/VAD 的交付产物。仅原始采集可显式设 `QRB_AUDIO_ENABLE_WEBRTC=OFF`，并以 `capture_processors:=none` 启动。
+- 旧构建目录保留 CMake 缓存，必须显式设 `QRB_AUDIO_WEBRTC_IMPL=legacy` 或使用干净构建目录。已有 1.x 安装不会覆盖新的默认选择。
+- 验收时检查启动日志为 `webrtc-audio-processing 0.3.1`，并确认实际链接系统库；不将可选 `auto/v1` 构建视为默认交付。
+
 ## 6. 当前接口版本差异：交付前必须处理
 
 本次核对的仓库 HEAD：
 
-- 服务仓库：`e247591`，README 更新提交。
+- 服务仓库原始基线：`e247591`；本轮本地修改默认依赖和启动配置，以下代码链接仍定位原始基线。
 - 接口仓库：`d86d415`，时间戳、错误与状态接口变更提交。
 
 | 项目 | 当前服务实现 | 当前接口仓库 | 影响 |
@@ -196,7 +212,8 @@ ros2 launch qrb_ros_audio_service voice_frontend.launch.py \
 | P0 | 接通新增接口字段 | 每流设备／fragment 生效；失败返回错误码；时间戳、序号、标记符合约定 |
 | P0 | 对迁移后的版本回归稳定性 | 保留已有锁修复，复测反复创建／启动／停止／释放及退出流程 |
 | P1 | 完成状态反馈 | 上层可确认流状态、实际配置和处理链健康状态 |
-| P1 | 真实声学 AEC 验收 | 覆盖纯远端、纯近端、双讲、不同音量／距离、参考中断和启动即播放 |
+| P0 | 系统 0.3.1 交付回归 | 确认不下载 1.3、默认 NS/VAD 可启动、16/48 kHz 数据正常、请求 AEC 明确失败 |
+| P1 | 系统 AEC 方案与真实声学验收 | 评估旧版 AEC 适配或 PipeWire echo-cancel，覆盖纯远端、纯近端、双讲；未通过前不宣称满足 AEC 需求 |
 | P1 | NS／VAD 场景验收 | 用有标注语音与噪声集统计误检、漏检、起止延迟及语音损伤 |
 | P1 | 扩大稳定性测试 | 小时级运行、多路并发、播放与录音并行、设备掉线恢复 |
 | P2 | 扩大平台与算法评估 | 核实目标硬件、ROS 版本；按实际效果决定是否比较 RNNoise／Silero |
