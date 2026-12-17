@@ -4,9 +4,9 @@
 
 ## 从这里开始
 
-**[当前需求与实现对照](current_requirements_and_implementation.md)**：需求范围、架构、完成情况、接口差异、历史验证摘要和后续验收工作。当前整理基线为 2026-12-16，后续通过 PR 更新。
+**[当前需求与实现对照](current_requirements_and_implementation.md)**：需求范围、架构、完成情况、接口差异、历史验证摘要和后续验收工作。当前整理基线为 2026-12-17，后续通过 PR 更新。
 
-当前交付方向改为 Ubuntu 24.04 系统 WebRTC 0.3.1，默认 NS/VAD；AEC 需求保留但不计入本轮默认交付。本轮代码改动位于本地工作区，Linux/ROS 构建与板端验证待完成，文档中的固定代码链接仍指向此前基线。
+当前交付方向改为 Ubuntu 24.04 系统 WebRTC 0.3.1，默认 NS/VAD；AEC 需求保留但不计入本轮默认交付。本轮代码已推送至服务仓库，提交为 [`fbdd08b`](https://github.com/dustyheart/qrb_ros_audio_service/commit/fbdd08bff079d8d46ffdec336778ec060650b440)；Linux/ROS 构建与板端验证待完成。
 
 首批只发布当前对照文档及协作文件。作为编写依据的历史需求、设计和详细测试报告保留在原工作区，尚未发布到此仓库。
 

@@ -1,6 +1,6 @@
 # QRB ROS Audio：当前需求与实现对照
 
-更新日期：2026-12-16
+更新日期：2026-12-17
 
 用途：需求评审、实现状态核对与后续工作安排。
 
@@ -18,7 +18,7 @@ ROS 音频流控制、设备与缓冲配置、异步采集处理链、NS 和 VAD
 - **历史测试通过**：来自已有测试报告，只适用于报告对应的版本、设备和场景。
 - **待完成／待验证**：接口仅有定义、尚未接通，或缺少相应验收证据。
 
-本轮修改了构建默认值、依赖和启动配置，并核对文档与配置；代码基于服务提交 `e247591` 的本地改动。Linux/ROS 编译、C++ 单元测试和系统库板端回归仍待执行，本机未安装 Linux/ROS 构建环境。
+本轮修改了构建默认值、依赖和启动配置，并核对文档与配置；代码已推送至服务仓库功能分支，提交为 [`fbdd08b`](https://github.com/dustyheart/qrb_ros_audio_service/commit/fbdd08bff079d8d46ffdec336778ec060650b440)。Linux/ROS 编译、C++ 单元测试和系统库板端回归仍待执行，本机未安装 Linux/ROS 构建环境。
 
 ## 2. 需求范围
 
@@ -166,7 +166,7 @@ ros2 launch qrb_ros_audio_service voice_frontend.launch.py \
 
 本次核对的仓库 HEAD：
 
-- 服务仓库原始基线：`e247591`；本轮本地修改默认依赖和启动配置，以下代码链接仍定位原始基线。
+- 服务仓库：[`fbdd08b`](https://github.com/dustyheart/qrb_ros_audio_service/commit/fbdd08bff079d8d46ffdec336778ec060650b440)，将默认依赖和启动配置切换到系统 0.3.1；已推送至 `feature/pipewire-backend-core-refactor` 分支。
 - 接口仓库：`d86d415`，时间戳、错误与状态接口变更提交。
 
 | 项目 | 当前服务实现 | 当前接口仓库 | 影响 |
@@ -200,7 +200,7 @@ ros2 launch qrb_ros_audio_service voice_frontend.launch.py \
 | AEC 数字回环 | 报告使用的 ERLE ≥25 dB 门槛在 20～200 ms 测试中通过 | 数字回环不能替代真实声学回声验收 |
 | 双讲 | 部分配置近端衰减超过报告使用的 6 dB 门槛 | AEC+NS 存在额外近端抑制和运行波动，需要继续评估 |
 
-报告记录了 `a72935f` 对 libpulse 线程锁与资源释放问题的修复，修复后才进行正式长稳复测。本次通过 Git 祖先关系检查，确认当前服务 HEAD `e247591` 已包含该修复提交；配套接口迁移后的构建产物仍需重新验证。
+报告记录了 `a72935f` 对 libpulse 线程锁与资源释放问题的修复，修复后才进行正式长稳复测。本次通过 Git 祖先关系检查，确认当前服务 HEAD `fbdd08b` 已包含该修复提交；配套接口迁移后的构建产物仍需重新验证。
 
 最重要的证据缺口是真实声学 AEC：历史环境中麦克风未能听到扬声器，所以真实麦克风与 monitor 流打通只能证明链路工作，不能证明回声消除效果。
 
@@ -224,7 +224,7 @@ ros2 launch qrb_ros_audio_service voice_frontend.launch.py \
 
 编写依据包括原工作区 `qrb_ros_audio_common_docs/v0.1-2026-11-24/` 下的原始需求、重构计划、历史测试报告、时间戳设计、集成指南及接口兼容性说明。这些历史资料未随本次公开发布；文中的历史结果属于摘要，完整证据仍需向维护者核对。
 
-- [服务 README](https://github.com/dustyheart/qrb_ros_audio_service/blob/e247591fdc6b4cf5457e51bc7a607ac2bcfff2c6/README.md)
-- [当前服务实现](https://github.com/dustyheart/qrb_ros_audio_service/blob/e247591fdc6b4cf5457e51bc7a607ac2bcfff2c6/qrb_ros_audio_service/src/audio_service.cpp)
+- [服务 README](https://github.com/dustyheart/qrb_ros_audio_service/blob/fbdd08bff079d8d46ffdec336778ec060650b440/README.md)
+- [当前服务实现](https://github.com/dustyheart/qrb_ros_audio_service/blob/fbdd08bff079d8d46ffdec336778ec060650b440/qrb_ros_audio_service/src/audio_service.cpp)
 - [当前服务接口定义](https://github.com/dustyheart/qrb_ros_interfaces/blob/d86d415ebb6d31b307e6f6e178f43e37e86989db/qrb_ros_audio_service_msgs/srv/AudioRequest.srv)
 - [当前 PCM 消息定义](https://github.com/dustyheart/qrb_ros_interfaces/blob/d86d415ebb6d31b307e6f6e178f43e37e86989db/qrb_ros_audio_service_msgs/msg/AudioData.msg)
